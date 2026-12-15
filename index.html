@@ -38,6 +38,8 @@ h2 { font-size:1.38rem; letter-spacing:-.035em }
 .preview-list img { display:block; width:100%; height:110px; object-fit:contain; background:#dfe7da; border-radius:6px }
 .preview-list li { min-width:0 }
 .preview-list span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.84rem; margin-top:4px }
+.preview-list .mini { margin-top:4px; padding-inline:6px }
+.preview-image { overflow:hidden; border-radius:6px; background:#dfe7da }
 .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px }
 button,.button { min-height:44px; border:1px solid #a6b6ad; background:var(--white); color:var(--ink); font:inherit; font-weight:750; padding:8px 14px; border-radius:8px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center }
 button:hover,.button:hover { background:#eef2e9 }
@@ -57,6 +59,8 @@ label { font-size:.92rem; font-weight:750; display:block; margin-bottom:4px }
 .date-label label { margin:0 }
 .notice { min-height:1.55em; margin-top:9px; font-size:.9rem; color:var(--muted); overflow-wrap:anywhere }
 .notice[data-error=true] { color:#883b26 }
+.reading-review { margin:5px 0 0; color:#713c25; font-size:.85rem; overflow-wrap:anywhere }
+.reading-review .mini { min-height:44px; margin:4px 4px 0 0; max-width:100%; overflow-wrap:anywhere; text-align:left }
 details { margin-top:8px; font-size:.9rem }
 summary { cursor:pointer }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:170px; overflow:auto; background:#eef2e9; padding:8px; border-radius:6px; font:inherit }
@@ -99,7 +103,7 @@ td:last-child { text-align:right }
   <div class="workbench">
     <section class="panel" aria-labelledby="photo-title">
       <h2 id="photo-title">제품 사진</h2>
-      <p class="sub">한 품목씩 제품명과 날짜가 보이게 찍어주세요. 영수증도 함께 선택할 수 있어요.</p>
+      <p class="sub">제품명과 기한을 각각 가까이 찍어주세요. 구입일도 읽으려면 영수증을 함께 추가하세요.</p>
       <div class="photo-zone" id="drop">
         <div class="photo-empty" id="photo-empty"><div class="camera" aria-hidden="true"></div><p>카메라로 찍거나 사진을 선택하세요</p></div>
         <ul class="preview-list" id="previews" hidden></ul>
@@ -117,12 +121,12 @@ td:last-child { text-align:right }
     </section>
     <section class="panel" aria-labelledby="entry-title">
       <h2 id="entry-title">정보 확인</h2>
-      <p class="sub">사진에서 읽은 값을 확인하고 수정하세요.</p>
+      <p class="sub">저장 전에 포장과 비교해 주세요. 읽은 값이 다르면 후보를 보여드려요.</p>
       <form id="entry">
         <div class="fields">
-          <div class="wide"><label for="product">제품명</label><input id="product" maxlength="120" required placeholder="예. 플레인 요거트"></div>
-          <div><div class="date-label"><label for="purchase">구입일자</label><button class="mini" id="today" type="button">오늘</button></div><input id="purchase" type="date"></div>
-          <div><div class="date-label"><label for="expiry">유통기한·소비기한</label></div><input id="expiry" type="date"></div>
+          <div class="wide"><label for="product">제품명</label><input id="product" maxlength="120" required aria-describedby="product-review" placeholder="예. 플레인 요거트"><div id="product-review" class="reading-review" hidden></div></div>
+          <div><div class="date-label"><label for="purchase">구입일자</label><button class="mini" id="today" type="button">오늘</button></div><input id="purchase" type="date" aria-describedby="purchase-review"><div id="purchase-review" class="reading-review" hidden></div></div>
+          <div><div class="date-label"><label for="expiry">유통기한·소비기한</label></div><input id="expiry" type="date" aria-describedby="expiry-review"><div id="expiry-review" class="reading-review" hidden></div></div>
           <div><label for="kind">포장 표시</label><select id="kind"><option value="">선택 안 함</option><option>소비기한</option><option>유통기한</option><option>품질유지기한</option><option>기한 표시</option></select></div>
           <div><label for="note">메모</label><input id="note" maxlength="250" placeholder="예. 날짜 확인 필요"></div>
         </div>
@@ -162,6 +166,8 @@ let reading = false
 let ocrScript
 let worker
 const fields = ["product", "purchase", "expiry", "kind", "note"]
+const reviewFields = ["product", "purchase", "expiry"]
+const autoFilled = new Map()
 
 function say(id, text, error = false) {
   const target = el(id)
@@ -177,8 +183,9 @@ function addPictures(files) {
     say("scan-status", "사진은 한 품목당 최대 4장까지 선택할 수 있어요.", true)
     return
   }
-  for (const file of additions) pictures.push({ file, url: URL.createObjectURL(file) })
+  for (const file of additions) pictures.push({ file, url: URL.createObjectURL(file), rotation: 0 })
   paintPictures()
+  clearReview()
   el("raw").textContent = ""
   el("readback").hidden = true
   say("scan-status", additions.length ? "" : "읽을 수 있는 이미지 파일을 선택하세요.", !additions.length)
@@ -187,14 +194,33 @@ function addPictures(files) {
 function paintPictures() {
   const list = el("previews")
   list.replaceChildren()
-  for (const { file, url } of pictures) {
+  for (const photo of pictures) {
+    const { file, url, rotation } = photo
     const item = document.createElement("li")
+    const frame = document.createElement("div")
+    frame.className = "preview-image"
     const image = document.createElement("img")
     const caption = document.createElement("span")
+    const rotate = document.createElement("button")
     image.src = url
     image.alt = ""
+    image.style.transform = "rotate(" + rotation * 90 + "deg)"
+    frame.append(image)
     caption.textContent = file.name
-    item.append(image, caption)
+    rotate.type = "button"
+    rotate.className = "mini"
+    rotate.textContent = "사진 회전"
+    rotate.setAttribute("aria-label", file.name + " 90도 회전")
+    rotate.disabled = reading
+    rotate.onclick = () => {
+      photo.rotation = (photo.rotation + 1) % 4
+      paintPictures()
+      clearReview()
+      el("readback").hidden = true
+      say("scan-status", "사진을 회전했어요. 다시 읽어주세요.")
+      list.children[pictures.indexOf(photo)].querySelector("button").focus()
+    }
+    item.append(frame, caption, rotate)
     list.append(item)
   }
   list.hidden = !pictures.length
@@ -208,6 +234,7 @@ function clearPictures() {
   pictures = []
   el("raw").textContent = ""
   el("readback").hidden = true
+  clearReview()
   say("scan-status", "")
   paintPictures()
 }
@@ -226,122 +253,297 @@ function loadOCR() {
   return ocrScript
 }
 
-function imagePixels(url) {
+function imagePixels({ url, rotation }) {
   return new Promise((resolve, reject) => {
-    const picture = new Image()
-    picture.onerror = reject
-    picture.onload = () => {
-      const scale = Math.min(1, 2000 / Math.max(picture.naturalWidth, picture.naturalHeight))
+    const image = new Image()
+    image.onerror = reject
+    image.onload = () => {
+      const width = image.naturalWidth
+      const height = image.naturalHeight
+      const scale = Math.min(1.8, 2400 / Math.max(width, height), Math.sqrt(3500000 / (width * height)))
       const canvas = document.createElement("canvas")
-      canvas.width = Math.max(1, Math.round(picture.naturalWidth * scale))
-      canvas.height = Math.max(1, Math.round(picture.naturalHeight * scale))
+      canvas.width = Math.max(1, Math.round((rotation % 2 ? height : width) * scale))
+      canvas.height = Math.max(1, Math.round((rotation % 2 ? width : height) * scale))
       const context = canvas.getContext("2d")
       context.fillStyle = "white"
       context.fillRect(0, 0, canvas.width, canvas.height)
-      context.drawImage(picture, 0, 0, canvas.width, canvas.height)
+      context.translate(canvas.width / 2, canvas.height / 2)
+      context.rotate(rotation * Math.PI / 2)
+      context.imageSmoothingQuality = "high"
+      context.drawImage(image, -width * scale / 2, -height * scale / 2, width * scale, height * scale)
       resolve(canvas)
     }
-    picture.src = url
+    image.src = url
   })
 }
 
-function validDate(yearValue, monthValue, dayValue) {
+function enhanceContrast(canvas) {
+  const context = canvas.getContext("2d")
+  context.resetTransform()
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+  const data = pixels.data
+  const histogram = new Uint32Array(256)
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2])
+    data[i] = data[i + 1] = data[i + 2] = gray
+    histogram[gray]++
+  }
+  const quantile = fraction => {
+    const target = data.length / 4 * fraction
+    let count = 0
+    for (let i = 0; i < histogram.length; i++) {
+      count += histogram[i]
+      if (count >= target) return i
+    }
+    return 255
+  }
+  const dark = quantile(0.02)
+  const light = quantile(0.98)
+  const span = Math.max(light - dark, 36)
+  for (let i = 0; i < data.length; i += 4) {
+    const adjusted = (data[i] - dark) * 255 / span
+    data[i] = data[i + 1] = data[i + 2] = adjusted
+  }
+  context.putImageData(pixels, 0, 0)
+}
+
+function validDate([yearValue, monthValue, dayValue]) {
   const year = Number(yearValue) + (yearValue.length === 2 ? 2000 : 0)
   const month = Number(monthValue)
   const day = Number(dayValue)
   if (year < 2000 || year > 2099) return ""
   const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-    ? date.toISOString().slice(0, 10) : ""
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return ""
+  return date.toISOString().slice(0, 10)
 }
 
-function dateTokens(text) {
-  const pattern = /(?<!\d)(20\d{2}|\d{2})\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})(?!\d)|(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/g
-  return Array.from(text.matchAll(pattern), match => validDate(match[1] || match[4], match[2] || match[5], match[3] || match[6])).filter(Boolean)
+function dateTokens(text, labelled = false) {
+  const pattern = /(?<![A-Z\d])(?:(20\d{2}|\d{2})(?:\s*[-./년–－]\s*|\s+)(\d{1,2})(?:\s*[-./월–－]\s*|\s+)(\d{1,2})|(20\d{2})(\d{2})(\d{2}))(?![A-Z\d])/gi
+  const dates = Array.from(text.matchAll(pattern), match => validDate(match[1] ? match.slice(1, 4) : match.slice(4, 7))).filter(Boolean)
+  const shortStamp = labelled && text.match(/^\s*[:：]?\s*(\d{2})(\d{2})(\d{2})(?:\s*(?:까지|$))/)
+  if (shortStamp) dates.push(validDate(shortStamp.slice(1, 4)))
+  return [...new Set(dates.filter(Boolean))]
 }
 
-function extract(texts) {
-  const expires = []
-  const purchases = []
-  const explicitNames = []
-  const possibleNames = []
-  const labelPattern = /소\s*비\s*기\s*한|유\s*통\s*기\s*한|품질\s*유지\s*기한|구\s*입\s*일(?:자)?|구매\s*일(?:자)?|거래\s*일(?:자|시)?|결제\s*일(?:자|시)?|판매\s*일(?:자|시)?|발행\s*일(?:자|시)?|제\s*조\s*(?:일자?|년월일)|포장\s*일(?:자)?|\b(?:EXP(?:IRY|IRES|IRATION)?|BEST\s*BEFORE|USE\s*BY|MFG|MFD|PROD(?:UCTION)?|PACKED\s*ON)\b/gi
-  for (const text of texts) {
-    const lines = text.normalize("NFKC").split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-    const receipt = lines.some(line => /영수증|카드\s*전표|거래\s*명세|승인\s*번호|구매\s*영수증|합계금액/.test(line))
-    const hasExpiryMarker = lines.some(line => /소\s*비\s*기\s*한|유\s*통\s*기\s*한|품질\s*유지\s*기한|\b(?:EXP|BEST\s*BEFORE|USE\s*BY)\b/i.test(line))
-    for (const [index, line] of lines.entries()) {
-      const name = line.match(/^(?:제\s*품\s*명|상\s*품\s*명)\s*[:：]?\s*(.+)$/)
-      if (name && !dateTokens(name[1]).length) explicitNames.push(name[1].slice(0, 120).trim())
-      const matches = Array.from(line.matchAll(labelPattern))
-      for (const [position, match] of matches.entries()) {
-        const segment = line.slice(match.index + match[0].length, matches[position + 1]?.index)
-        const next = lines[index + 1] || ""
-        const separatedDate = !segment.trim().replace(/[\s:：]/g, "") && !Array.from(next.matchAll(labelPattern)).length
-        const dates = dateTokens(segment || (separatedDate ? next : ""))
-        if (!dates.length && separatedDate) dates.push(...dateTokens(next))
-        const label = match[0].replace(/\s+/g, "")
-        if (/^[구거결판발]/.test(label)) purchases.push(...dates)
-        else if (/^(?:소비기한|유통기한|품질유지기한|EXP|BESTBEFORE|USEBY)/i.test(label)) {
-          const kind = /^(소비기한|유통기한|품질유지기한)$/.test(label) ? label : "기한 표시"
-          for (const date of dates) expires.push({ date, kind })
+const dateLabel = /소\s*비\s*기\s*한|유\s*통\s*기\s*한|품\s*질\s*유\s*지\s*기\s*한|구\s*입\s*일(?:자)?|구\s*매\s*일(?:자)?|거\s*래\s*일(?:자|시)?|결\s*제\s*일(?:자|시)?|판\s*매\s*일(?:자|시)?|발\s*행\s*일(?:자|시)?|제\s*조\s*(?:일시|일자?|년월일)|포\s*장\s*일(?:자)?|\b(?:EXP(?:IRY|IRES|IRATION)?|BEST\s*BEFORE|USE\s*BY|B\.?B\.?E\.?|MFG|MFD|PROD(?:UCTION)?|PACKED\s*ON)\b/gi
+const nameLabel = /^(?:제\s*품\s*명|상\s*품\s*명)\s*[:：]?\s*/i
+const receiptLabel = /영\s*수\s*증|카\s*드\s*전\s*표|거\s*래\s*명\s*세|승\s*인\s*번\s*호|합\s*계\s*금\s*액/
+const otherLabel = /^(?:원재료|영양|보관|식품\s*유형|내용량|고객센터|원산지|별도\s*표기|바코드)|함유|^\d+\s*(?:g|ml|kcal|원)\b/i
+
+function readPass({ text, confidence }, pass) {
+  const lines = text.normalize("NFKC").split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  const receipt = lines.some(line => receiptLabel.test(line))
+  const labels = lines.map(line => Array.from(line.matchAll(dateLabel)))
+  const used = new Set()
+  const candidates = { product: [], purchase: [], expiry: [] }
+  const candidate = (field, value, explicit, kind = "") => {
+    if (value) candidates[field].push({ value, explicit, kind, confidence, pass })
+  }
+  for (const [index, line] of lines.entries()) {
+    const matches = labels[index]
+    for (const [position, match] of matches.entries()) {
+      const label = match[0].replace(/[.\s]+/g, "").toUpperCase()
+      const segment = line.slice(match.index + match[0].length, matches[position + 1]?.index)
+      let dates = dateTokens(segment, true)
+      const prefix = line.slice(0, match.index)
+      if (!dates.length && matches.length === 1 && /^[\d./\s년월일까지:-]+$/.test(prefix)) {
+        dates = dateTokens(prefix, true)
+      }
+      if (!dates.length && /^[\s:：-]*$/.test(segment) && lines[index + 1] && !labels[index + 1].length) {
+        const next = lines[index + 1]
+        if (/^[\s:：]*\d/.test(next)) {
+          dates = dateTokens(next, true)
+          if (dates.length) used.add(index + 1)
         }
       }
-      if (!receipt && !matches.length && !name && !dateTokens(line).length && line.length >= 3 && line.length <= 40 &&
-          /[가-힣]{2}|[A-Za-z]{3}/.test(line) &&
-          !/원재료|영양|보관|식품유형|내용량|칼로리|고객센터|원산지|별도\s*표기|제품명|상품명|함유|\d+\s*(?:g|ml|kcal)\s*$/i.test(line)) {
-        possibleNames.push(line)
+      if (/^[구거결판발]/.test(label)) {
+        for (const date of dates) candidate("purchase", date, true)
+      } else if (/^(소비기한|유통기한|품질유지기한|EXP|BESTBEFORE|USEBY|BBE)/.test(label)) {
+        const kind = /^[가-힣]+$/.test(label) ? label : "기한 표시"
+        for (const date of dates) candidate("expiry", date, true, kind)
       }
     }
-    if (receipt && !hasExpiryMarker) {
-      const dates = [...new Set(lines.filter(line => !/제\s*조|포장\s*일/.test(line)).flatMap(dateTokens))]
-      if (dates.length === 1) purchases.push(dates[0])
+    if (!receipt && nameLabel.test(line)) {
+      const below = lines[index + 1]
+      const afterLabel = line.replace(nameLabel, "").trim()
+      const value = afterLabel || (below && !labels[index + 1].length && !otherLabel.test(below) ? below : "")
+      if (value && !dateTokens(value).length && /[가-힣A-Za-z]/.test(value)) {
+        candidate("product", value.slice(0, 120), true)
+        if (!afterLabel) used.add(index + 1)
+      }
     }
   }
-  const expiryDates = [...new Set(expires.map(item => item.date))]
-  const purchaseDates = [...new Set(purchases)]
-  const expiry = expiryDates.length === 1 ? expiryDates[0] : ""
-  const kinds = [...new Set(expires.filter(item => item.date === expiry).map(item => item.kind))]
-  return {
-    product: explicitNames[0] || possibleNames[0] || "",
-    purchase: purchaseDates.length === 1 ? purchaseDates[0] : "",
-    expiry,
-    kind: kinds.length === 1 ? kinds[0] : "",
-    note: [!expiry && "기한 확인 필요", purchaseDates.length > 1 && "구입일 확인 필요"].filter(Boolean).join(", ")
+  const standaloneDates = new Set()
+  for (const [index, line] of lines.entries()) {
+    if (used.has(index) || labels[index].length || nameLabel.test(line)) continue
+    const dates = dateTokens(line)
+    if (/^\d/.test(line)) for (const date of dates) standaloneDates.add(date)
+    if (!receipt && !dates.length && /^[가-힣A-Za-z0-9]/.test(line) && /[가-힣]{2}|[A-Za-z]{3}/.test(line) &&
+        line.length >= 2 && line.length <= 38 && !otherLabel.test(line)) {
+      if (candidates.product.filter(item => !item.explicit).length < 3) candidate("product", line, false)
+    }
   }
+  if (receipt && !candidates.purchase.length && !candidates.expiry.length && standaloneDates.size === 1) {
+    candidate("purchase", [...standaloneDates][0], true)
+  }
+  if (!receipt) {
+    for (const date of standaloneDates) candidate("expiry", date, false)
+  }
+  return candidates
+}
+
+function reconcile(passes) {
+  const scans = passes.map(readPass)
+  return Object.fromEntries(reviewFields.map(field => {
+    const all = scans.flatMap(scan => scan[field])
+    const labelled = all.filter(item => item.explicit)
+    const pool = labelled.length ? labelled : all
+    const groups = new Map()
+    for (const item of pool) {
+      const key = field === "product" ? item.value.replace(/\s+/g, "").toLowerCase() : item.value
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(item)
+    }
+    const ranked = Array.from(groups.values(), group => {
+      const best = group.reduce((first, item) => item.confidence > first.confidence ? item : first)
+      const votes = new Set(group.filter(item => item.confidence >= 55).map(item => item.pass))
+      const kinds = new Set(group.map(item => item.kind).filter(Boolean))
+      const specific = [...kinds].filter(kind => kind !== "기한 표시")
+      return { value: best.value, kind: specific.length === 1 ? specific[0] : kinds.size === 1 ? best.kind : "",
+        votes: votes.size, confidence: best.confidence, conflictedKind: specific.length > 1 }
+    }).sort((a, b) => b.votes - a.votes || b.confidence - a.confidence)
+    const match = ranked.length === 1 && labelled.length && ranked[0].votes >= 2 && !ranked[0].conflictedKind ? ranked[0] : null
+    const options = [...ranked]
+    if (field === "expiry" && !match && labelled.length) {
+      for (const item of all.filter(item => !item.explicit)) {
+        if (!options.some(option => option.value === item.value)) options.push(item)
+      }
+    }
+    return [field, { match, options: options.slice(0, 4) }]
+  }))
+}
+
+function clearReview() {
+  for (const field of reviewFields) {
+    const review = el(field + "-review")
+    review.hidden = true
+    review.replaceChildren()
+  }
+}
+
+function autofill(field, value) {
+  if (!el(field).value && value) {
+    el(field).value = value
+    autoFilled.set(field, value)
+  }
+}
+
+function clearAutomaticValues() {
+  for (const [field, value] of autoFilled) if (el(field).value === value) el(field).value = ""
+  autoFilled.clear()
+}
+
+function showReadings(passes) {
+  const result = reconcile(passes)
+  clearReview()
+  for (const field of reviewFields) {
+    const { match, options } = result[field]
+    if (match) {
+      autofill(field, match.value)
+      if (field === "expiry" && el("expiry").value === match.value) autofill("kind", match.kind)
+      continue
+    }
+    if (!options.length) continue
+    const review = el(field + "-review")
+    review.textContent = "사진과 같은 값이 있으면 선택하세요."
+    for (const item of options) {
+      const button = document.createElement("button")
+      button.type = "button"
+      button.className = "mini"
+      button.textContent = item.value
+      button.onclick = () => {
+        el(field).value = item.value
+        autoFilled.delete(field)
+        if (field === "expiry" && item.kind && !el("kind").value) el("kind").value = item.kind
+        review.hidden = true
+        el(field).focus()
+      }
+      review.append(button)
+    }
+    review.hidden = false
+  }
+}
+
+function withTimeout(task, duration) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("OCR timeout")), duration)
+  })
+  return Promise.race([task, timeout]).finally(() => clearTimeout(timer))
 }
 
 async function scanPictures() {
   if (reading || !pictures.length) return
   reading = true
+  clearAutomaticValues()
   for (const name of ["take", "choose", "clear", "scan", "save", "cancel"]) el(name).disabled = true
-  say("scan-status", "사진 인식 기능을 불러오는 중…")
-  const texts = []
+  paintPictures()
+  clearReview()
+  say("scan-status", "한국어 사진 인식 기능을 불러오는 중…")
+  const passes = []
   let failedImages = 0
   try {
-    await loadOCR()
-    if (!worker) worker = await Tesseract.createWorker(["kor", "eng"], 1)
-    for (const [index, { url }] of pictures.entries()) {
-      say("scan-status", `사진 읽는 중 (${index + 1}/${pictures.length})…`)
-      let canvas
-      try { canvas = await imagePixels(url) }
-      catch { failedImages++; continue }
-      const { data } = await worker.recognize(canvas, { rotateAuto: true })
-      if (data.text.trim()) texts.push(data.text.trim())
+    await withTimeout(loadOCR(), 25000)
+    if (!worker) {
+      const starting = Tesseract.createWorker(["kor", "eng"], 1)
+      try { worker = await withTimeout(starting, 35000) }
+      catch (error) {
+        starting.then(lateWorker => lateWorker.terminate()).catch(() => {})
+        throw error
+      }
     }
-    if (!texts.length) {
-      say("scan-status", "글자를 읽지 못했어요. 밝은 곳에서 가까이 찍거나 JPG·PNG로 다시 선택하세요.", true)
+    for (const [index, photo] of pictures.entries()) {
+      const progress = "(" + (index + 1) + "/" + pictures.length + ")…"
+      say("scan-status", "원본 사진 읽는 중 " + progress)
+      let canvas
+      try { canvas = await imagePixels(photo) }
+      catch { failedImages++; continue }
+      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK })
+      const original = await withTimeout(worker.recognize(canvas, { rotateAuto: true }), 35000)
+      if (original.data.text.trim()) passes.push(original.data)
+      say("scan-status", "대비를 보정해 다시 읽는 중 " + progress)
+      enhanceContrast(canvas)
+      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT })
+      const enhanced = await withTimeout(worker.recognize(canvas, { rotateAuto: true }), 35000)
+      if (enhanced.data.text.trim()) passes.push(enhanced.data)
+      const local = reconcile([original.data, enhanced.data])
+      if (reviewFields.some(field => local[field].options.length && !local[field].match)) {
+        say("scan-status", "확인이 필요한 글자 다시 읽는 중 " + progress)
+        await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK })
+        const checked = await withTimeout(worker.recognize(canvas, { rotateAuto: true }), 35000)
+        if (checked.data.text.trim()) passes.push(checked.data)
+      }
+    }
+    if (!passes.length) {
+      say("scan-status", "글자를 읽지 못했어요. 초점을 맞춰 가까이 찍거나 JPG·PNG로 다시 선택하세요.", true)
       return
     }
-    const values = extract(texts)
-    for (const name of fields) if (!el(name).value) el(name).value = values[name]
-    el("raw").textContent = texts.join("\n\n")
+    showReadings(passes)
+    el("raw").textContent = [...new Set(passes.map(pass => pass.text.trim()))].join("\n\n")
     el("readback").hidden = false
-    say("scan-status", failedImages ? "일부 사진을 열지 못했어요. 읽은 내용과 빠진 항목을 확인하세요." : "사진을 읽었어요. 제품명과 날짜를 확인한 뒤 저장하세요.")
+    const missingDates = ["purchase", "expiry"].some(field => !el(field).value)
+    say("scan-status", failedImages ? "일부 사진을 열지 못했어요. 해당 사진을 JPG·PNG로 다시 추가해 주세요." :
+      missingDates ? "사진을 읽었어요. 구입일이나 기한이 비어 있으면 후보를 선택하거나 직접 적어주세요." :
+      "사진을 읽었어요. 기록하기 전에 제품명과 날짜를 확인하세요.")
   } catch {
     if (worker) await worker.terminate().catch(() => {})
     worker = undefined
-    say("scan-status", "사진 읽기를 완료하지 못했어요. 인터넷 연결을 확인하고 다시 시도하거나 직접 입력하세요.", true)
+    if (passes.length) {
+      showReadings(passes)
+      el("raw").textContent = [...new Set(passes.map(pass => pass.text.trim()))].join("\n\n")
+      el("readback").hidden = false
+    }
+    say("scan-status", "사진 읽기가 중단됐어요. 읽은 항목을 확인하고 빠진 사진을 다시 시도하세요.", true)
   } finally {
     reading = false
     for (const name of ["take", "choose", "clear", "save", "cancel"]) el(name).disabled = false
@@ -376,6 +578,8 @@ function resetEntry() {
   el("entry").reset()
   el("save").textContent = "기록 저장"
   el("cancel").hidden = true
+  autoFilled.clear()
+  clearReview()
   say("entry-status", "")
 }
 
@@ -443,9 +647,15 @@ el("drop").ondragover = event => event.preventDefault()
 el("drop").ondrop = event => { event.preventDefault(); addPictures(event.dataTransfer.files) }
 el("clear").onclick = clearPictures
 el("scan").onclick = scanPictures
+for (const field of [...reviewFields, "kind"]) el(field).addEventListener("input", () => {
+  autoFilled.delete(field)
+  if (reviewFields.includes(field)) el(field + "-review").hidden = true
+})
 el("today").onclick = () => {
   const now = new Date()
   const pad = value => String(value).padStart(2, "0")
+  autoFilled.delete("purchase")
+  el("purchase-review").hidden = true
   el("purchase").value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 el("cancel").onclick = resetEntry
@@ -482,6 +692,8 @@ el("records").onclick = event => {
     }
     return
   }
+  autoFilled.clear()
+  clearReview()
   editing = item.id
   for (const name of fields) el(name).value = item[name] || ""
   el("save").textContent = "변경 저장"
