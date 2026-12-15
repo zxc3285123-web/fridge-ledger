@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="장 본 식품의 사진을 읽어 제품명, 구입일, 기한을 기록하세요.">
+<title>냉장고 장부</title>
+<style>
+:root {
+  color-scheme: light; --ink:#1b272d; --muted:#52636a; --navy:#172b34; --lime:#d9ef93;
+  --paper:#f2f4ee; --white:#fff; --line:#cbd4cc; --warm:#f9e9cd;
+  font-family:"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+*,*::before,*::after { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); line-height:1.55 }
+[hidden] { display:none !important }
+.wrap { width:min(100% - 40px, 1060px); margin-inline:auto }
+.top { padding:15px 0; border-bottom:1px solid #ffffff30 }
+.brand { font-weight:850; display:flex; align-items:center; gap:11px }
+.mark { display:grid; place-items:center; border:1px solid var(--lime); border-radius:7px; width:29px; height:29px; color:var(--lime); font-size:1.15rem }
+header { background:var(--navy); color:white }
+.intro { padding:35px 0 42px }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(2.4rem,6.5vw,4.4rem); line-height:1.13; letter-spacing:-.065em }
+.intro p { color:#e4edea; margin-top:12px }
+main { padding:28px 0 54px }
+.workbench { display:grid; grid-template-columns:1fr 1fr; gap:18px }
+.panel { background:var(--white); border:1px solid var(--line); border-radius:18px; padding:23px; min-width:0 }
+h2 { font-size:1.38rem; letter-spacing:-.035em }
+.sub,.muted { color:var(--muted); font-size:.92rem }
+.sub { margin-top:3px; margin-bottom:15px }
+.photo-zone { min-height:177px; border:1px dashed #899e8b; border-radius:12px; background:#eef3e6; display:grid; place-items:center; padding:15px }
+.camera { position:relative; width:58px; height:46px; margin:9px auto 13px; border:2px solid #2d5043; border-radius:8px }
+.camera::before { content:""; position:absolute; width:22px; height:22px; border:2px solid #2d5043; border-radius:50%; inset:10px auto auto 16px }
+.camera::after { content:""; position:absolute; width:20px; height:4px; border-radius:3px 3px 0 0; background:#2d5043; top:-6px; left:17px }
+.photo-empty { text-align:center }
+.preview-list { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); width:100%; padding:0; margin:0; list-style:none }
+.preview-list img { display:block; width:100%; height:110px; object-fit:contain; background:#dfe7da; border-radius:6px }
+.preview-list li { min-width:0 }
+.preview-list span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.84rem; margin-top:4px }
+.actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px }
+button,.button { min-height:44px; border:1px solid #a6b6ad; background:var(--white); color:var(--ink); font:inherit; font-weight:750; padding:8px 14px; border-radius:8px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center }
+button:hover,.button:hover { background:#eef2e9 }
+button:disabled { opacity:.54; cursor:default }
+.primary { background:var(--lime); border-color:#9cb85e }
+.primary:hover { background:#cce583 }
+.dark { background:var(--navy); border-color:var(--navy); color:white }
+.dark:hover { background:#2a444c }
+:focus-visible { outline:3px solid #386a52; outline-offset:3px }
+input,select { width:100%; min-width:0; min-height:45px; padding:8px 10px; border:1px solid #9eafa6; border-radius:7px; background:white; color:var(--ink); font:inherit }
+input[type=date] { appearance:none }
+label { font-size:.92rem; font-weight:750; display:block; margin-bottom:4px }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.wide { grid-column:1/-1 }
+.mini { min-height:36px; padding:3px 9px; font-size:.85rem }
+.date-label { min-height:36px; display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:4px }
+.date-label label { margin:0 }
+.notice { min-height:1.55em; margin-top:9px; font-size:.9rem; color:var(--muted); overflow-wrap:anywhere }
+.notice[data-error=true] { color:#883b26 }
+details { margin-top:8px; font-size:.9rem }
+summary { cursor:pointer }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:170px; overflow:auto; background:#eef2e9; padding:8px; border-radius:6px; font:inherit }
+.records { margin-top:18px }
+.records-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.records-top .actions { margin-top:0 }
+.empty { margin-top:16px; padding:20px 0 4px; border-top:1px solid var(--line); color:var(--muted) }
+table { width:100%; border-collapse:collapse; margin-top:14px; text-align:left; font-variant-numeric:tabular-nums }
+th,td { border-bottom:1px solid var(--line); padding:9px 8px; overflow-wrap:anywhere }
+th { font-size:.88rem; color:var(--muted) }
+td:last-child { text-align:right }
+.badge { display:inline-block; background:var(--warm); padding:2px 7px; border-radius:4px; font-size:.8rem; margin-top:4px }
+.row-actions { display:inline-flex; gap:5px; flex-wrap:wrap; justify-content:end }
+.foot { color:var(--muted); font-size:.88rem; padding-top:13px }
+@media (max-width:730px) { .workbench { grid-template-columns:1fr } }
+@media (max-width:490px) {
+  .wrap { width:calc(100% - 24px) }
+  .panel { padding:16px }
+  .intro { padding:25px 0 30px }
+  .fields { gap:9px }
+  .records-top { align-items:start }
+  table,tbody,tr,td { display:block }
+  thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  tr { display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; border-top:1px solid var(--line); padding:9px 0 }
+  td { border:0; padding:3px 0; min-width:0 }
+  td:first-child,td:last-child { grid-column:1/-1 }
+  td[data-label]::before { content:attr(data-label); display:block; font-size:.81rem; color:var(--muted) }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><div class="wrap brand"><span class="mark" aria-hidden="true">▤</span> 장보기 기록</div></div>
+  <div class="wrap intro">
+    <h1>냉장고 장부</h1>
+    <p>제품 포장의 이름과 날짜를 찍어 장보기 기록에 담아보세요.</p>
+  </div>
+</header>
+<main class="wrap">
+  <div class="workbench">
+    <section class="panel" aria-labelledby="photo-title">
+      <h2 id="photo-title">제품 사진</h2>
+      <p class="sub">한 품목씩 제품명과 날짜가 보이게 찍어주세요. 영수증도 함께 선택할 수 있어요.</p>
+      <div class="photo-zone" id="drop">
+        <div class="photo-empty" id="photo-empty"><div class="camera" aria-hidden="true"></div><p>카메라로 찍거나 사진을 선택하세요</p></div>
+        <ul class="preview-list" id="previews" hidden></ul>
+      </div>
+      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="picker" type="file" accept="image/*" multiple hidden>
+      <div class="actions">
+        <button type="button" id="take">사진 찍기</button>
+        <button type="button" id="choose">사진 선택</button>
+        <button type="button" class="primary" id="scan" disabled>사진 읽기</button>
+        <button type="button" id="clear" hidden>사진 지우기</button>
+      </div>
+      <p id="scan-status" class="notice" role="status"></p>
+      <details id="readback" hidden><summary>인식한 글자 보기</summary><pre id="raw"></pre></details>
+    </section>
+    <section class="panel" aria-labelledby="entry-title">
+      <h2 id="entry-title">정보 확인</h2>
+      <p class="sub">사진에서 읽은 값을 확인하고 수정하세요.</p>
+      <form id="entry">
+        <div class="fields">
+          <div class="wide"><label for="product">제품명</label><input id="product" maxlength="120" required placeholder="예. 플레인 요거트"></div>
+          <div><div class="date-label"><label for="purchase">구입일자</label><button class="mini" id="today" type="button">오늘</button></div><input id="purchase" type="date"></div>
+          <div><div class="date-label"><label for="expiry">유통기한·소비기한</label></div><input id="expiry" type="date"></div>
+          <div><label for="kind">포장 표시</label><select id="kind"><option value="">선택 안 함</option><option>소비기한</option><option>유통기한</option><option>품질유지기한</option><option>기한 표시</option></select></div>
+          <div><label for="note">메모</label><input id="note" maxlength="250" placeholder="예. 날짜 확인 필요"></div>
+        </div>
+        <div class="actions">
+          <button type="submit" id="save" class="dark">기록 저장</button>
+          <button type="button" id="cancel" hidden>수정 취소</button>
+        </div>
+        <p id="entry-status" class="notice" role="status"></p>
+      </form>
+    </section>
+  </div>
+  <section class="panel records" aria-labelledby="records-title">
+    <div class="records-top">
+      <h2 id="records-title">저장한 식품 <span id="count" class="muted">(0개)</span></h2>
+      <div class="actions">
+        <button type="button" id="csv" disabled>CSV 다운로드</button>
+        <a class="button" href="https://sheets.google.com" target="_blank" rel="noopener">Google Sheets 열기</a>
+      </div>
+    </div>
+    <p class="empty" id="empty">첫 식품을 저장하면 여기에 표시돼요.</p>
+    <table id="table" hidden>
+      <thead><tr><th scope="col">제품명</th><th scope="col">구입일자</th><th scope="col">유통기한·소비기한</th><th scope="col">관리</th></tr></thead>
+      <tbody id="records"></tbody>
+    </table>
+    <p id="records-status" class="notice" role="status" hidden></p>
+    <p class="foot">기록은 이 브라우저에 저장돼요. 구글시트에 옮기려면 CSV를 내려받아 가져오세요.</p>
+  </section>
+</main>
+<script>
+"use strict"
+const el = id => document.getElementById(id)
+const storageKey = "fridge-ledger.records.v1"
+let pictures = []
+let entries = []
+let editing = null
+let reading = false
+let ocrScript
+let worker
+const fields = ["product", "purchase", "expiry", "kind", "note"]
+
+function say(id, text, error = false) {
+  const target = el(id)
+  target.textContent = text
+  target.dataset.error = String(error)
+  if (id === "records-status") target.hidden = !text
+}
+
+function addPictures(files) {
+  const additions = Array.from(files).filter(file => file.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name))
+  if (reading) return
+  if (pictures.length + additions.length > 4) {
+    say("scan-status", "사진은 한 품목당 최대 4장까지 선택할 수 있어요.", true)
+    return
+  }
+  for (const file of additions) pictures.push({ file, url: URL.createObjectURL(file) })
+  paintPictures()
+  el("raw").textContent = ""
+  el("readback").hidden = true
+  say("scan-status", additions.length ? "" : "읽을 수 있는 이미지 파일을 선택하세요.", !additions.length)
+}
+
+function paintPictures() {
+  const list = el("previews")
+  list.replaceChildren()
+  for (const { file, url } of pictures) {
+    const item = document.createElement("li")
+    const image = document.createElement("img")
+    const caption = document.createElement("span")
+    image.src = url
+    image.alt = ""
+    caption.textContent = file.name
+    item.append(image, caption)
+    list.append(item)
+  }
+  list.hidden = !pictures.length
+  el("photo-empty").hidden = !!pictures.length
+  el("clear").hidden = !pictures.length
+  el("scan").disabled = reading || !pictures.length
+}
+
+function clearPictures() {
+  for (const { url } of pictures) URL.revokeObjectURL(url)
+  pictures = []
+  el("raw").textContent = ""
+  el("readback").hidden = true
+  say("scan-status", "")
+  paintPictures()
+}
+
+function loadOCR() {
+  if (window.Tesseract) return Promise.resolve()
+  if (!ocrScript) {
+    ocrScript = new Promise((resolve, reject) => {
+      const script = document.createElement("script")
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js"
+      script.onload = resolve
+      script.onerror = () => { script.remove(); reject(new Error("OCR download failed")) }
+      document.head.append(script)
+    }).catch(error => { ocrScript = undefined; throw error })
+  }
+  return ocrScript
+}
+
+function imagePixels(url) {
+  return new Promise((resolve, reject) => {
+    const picture = new Image()
+    picture.onerror = reject
+    picture.onload = () => {
+      const scale = Math.min(1, 2000 / Math.max(picture.naturalWidth, picture.naturalHeight))
+      const canvas = document.createElement("canvas")
+      canvas.width = Math.max(1, Math.round(picture.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(picture.naturalHeight * scale))
+      const context = canvas.getContext("2d")
+      context.fillStyle = "white"
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(picture, 0, 0, canvas.width, canvas.height)
+      resolve(canvas)
+    }
+    picture.src = url
+  })
+}
+
+function validDate(yearValue, monthValue, dayValue) {
+  const year = Number(yearValue) + (yearValue.length === 2 ? 2000 : 0)
+  const month = Number(monthValue)
+  const day = Number(dayValue)
+  if (year < 2000 || year > 2099) return ""
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? date.toISOString().slice(0, 10) : ""
+}
+
+function dateTokens(text) {
+  const pattern = /(?<!\d)(20\d{2}|\d{2})\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})(?!\d)|(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/g
+  return Array.from(text.matchAll(pattern), match => validDate(match[1] || match[4], match[2] || match[5], match[3] || match[6])).filter(Boolean)
+}
+
+function extract(texts) {
+  const expires = []
+  const purchases = []
+  const explicitNames = []
+  const possibleNames = []
+  const labelPattern = /소\s*비\s*기\s*한|유\s*통\s*기\s*한|품질\s*유지\s*기한|구\s*입\s*일(?:자)?|구매\s*일(?:자)?|거래\s*일(?:자|시)?|결제\s*일(?:자|시)?|판매\s*일(?:자|시)?|발행\s*일(?:자|시)?|제\s*조\s*(?:일자?|년월일)|포장\s*일(?:자)?|\b(?:EXP(?:IRY|IRES|IRATION)?|BEST\s*BEFORE|USE\s*BY|MFG|MFD|PROD(?:UCTION)?|PACKED\s*ON)\b/gi
+  for (const text of texts) {
+    const lines = text.normalize("NFKC").split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    const receipt = lines.some(line => /영수증|카드\s*전표|거래\s*명세|승인\s*번호|구매\s*영수증|합계금액/.test(line))
+    const hasExpiryMarker = lines.some(line => /소\s*비\s*기\s*한|유\s*통\s*기\s*한|품질\s*유지\s*기한|\b(?:EXP|BEST\s*BEFORE|USE\s*BY)\b/i.test(line))
+    for (const [index, line] of lines.entries()) {
+      const name = line.match(/^(?:제\s*품\s*명|상\s*품\s*명)\s*[:：]?\s*(.+)$/)
+      if (name && !dateTokens(name[1]).length) explicitNames.push(name[1].slice(0, 120).trim())
+      const matches = Array.from(line.matchAll(labelPattern))
+      for (const [position, match] of matches.entries()) {
+        const segment = line.slice(match.index + match[0].length, matches[position + 1]?.index)
+        const next = lines[index + 1] || ""
+        const separatedDate = !segment.trim().replace(/[\s:：]/g, "") && !Array.from(next.matchAll(labelPattern)).length
+        const dates = dateTokens(segment || (separatedDate ? next : ""))
+        if (!dates.length && separatedDate) dates.push(...dateTokens(next))
+        const label = match[0].replace(/\s+/g, "")
+        if (/^[구거결판발]/.test(label)) purchases.push(...dates)
+        else if (/^(?:소비기한|유통기한|품질유지기한|EXP|BESTBEFORE|USEBY)/i.test(label)) {
+          const kind = /^(소비기한|유통기한|품질유지기한)$/.test(label) ? label : "기한 표시"
+          for (const date of dates) expires.push({ date, kind })
+        }
+      }
+      if (!receipt && !matches.length && !name && !dateTokens(line).length && line.length >= 3 && line.length <= 40 &&
+          /[가-힣]{2}|[A-Za-z]{3}/.test(line) &&
+          !/원재료|영양|보관|식품유형|내용량|칼로리|고객센터|원산지|별도\s*표기|제품명|상품명|함유|\d+\s*(?:g|ml|kcal)\s*$/i.test(line)) {
+        possibleNames.push(line)
+      }
+    }
+    if (receipt && !hasExpiryMarker) {
+      const dates = [...new Set(lines.filter(line => !/제\s*조|포장\s*일/.test(line)).flatMap(dateTokens))]
+      if (dates.length === 1) purchases.push(dates[0])
+    }
+  }
+  const expiryDates = [...new Set(expires.map(item => item.date))]
+  const purchaseDates = [...new Set(purchases)]
+  const expiry = expiryDates.length === 1 ? expiryDates[0] : ""
+  const kinds = [...new Set(expires.filter(item => item.date === expiry).map(item => item.kind))]
+  return {
+    product: explicitNames[0] || possibleNames[0] || "",
+    purchase: purchaseDates.length === 1 ? purchaseDates[0] : "",
+    expiry,
+    kind: kinds.length === 1 ? kinds[0] : "",
+    note: [!expiry && "기한 확인 필요", purchaseDates.length > 1 && "구입일 확인 필요"].filter(Boolean).join(", ")
+  }
+}
+
+async function scanPictures() {
+  if (reading || !pictures.length) return
+  reading = true
+  for (const name of ["take", "choose", "clear", "scan", "save", "cancel"]) el(name).disabled = true
+  say("scan-status", "사진 인식 기능을 불러오는 중…")
+  const texts = []
+  let failedImages = 0
+  try {
+    await loadOCR()
+    if (!worker) worker = await Tesseract.createWorker(["kor", "eng"], 1)
+    for (const [index, { url }] of pictures.entries()) {
+      say("scan-status", `사진 읽는 중 (${index + 1}/${pictures.length})…`)
+      let canvas
+      try { canvas = await imagePixels(url) }
+      catch { failedImages++; continue }
+      const { data } = await worker.recognize(canvas, { rotateAuto: true })
+      if (data.text.trim()) texts.push(data.text.trim())
+    }
+    if (!texts.length) {
+      say("scan-status", "글자를 읽지 못했어요. 밝은 곳에서 가까이 찍거나 JPG·PNG로 다시 선택하세요.", true)
+      return
+    }
+    const values = extract(texts)
+    for (const name of fields) if (!el(name).value) el(name).value = values[name]
+    el("raw").textContent = texts.join("\n\n")
+    el("readback").hidden = false
+    say("scan-status", failedImages ? "일부 사진을 열지 못했어요. 읽은 내용과 빠진 항목을 확인하세요." : "사진을 읽었어요. 제품명과 날짜를 확인한 뒤 저장하세요.")
+  } catch {
+    if (worker) await worker.terminate().catch(() => {})
+    worker = undefined
+    say("scan-status", "사진 읽기를 완료하지 못했어요. 인터넷 연결을 확인하고 다시 시도하거나 직접 입력하세요.", true)
+  } finally {
+    reading = false
+    for (const name of ["take", "choose", "clear", "save", "cancel"]) el(name).disabled = false
+    paintPictures()
+  }
+}
+
+function loadEntries() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]")
+    if (!Array.isArray(saved)) throw new Error("invalid records")
+    entries = saved
+  } catch {
+    say("records-status", "저장한 기록을 불러오지 못했어요. 브라우저 설정을 확인하세요.", true)
+  }
+}
+
+function persist(next) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(next))
+    entries = next
+    paintEntries()
+    return true
+  } catch {
+    say("records-status", "이 브라우저에 저장하지 못했어요. 저장 공간이나 브라우저 설정을 확인하세요.", true)
+    return false
+  }
+}
+
+function resetEntry() {
+  editing = null
+  el("entry").reset()
+  el("save").textContent = "기록 저장"
+  el("cancel").hidden = true
+  say("entry-status", "")
+}
+
+function addCell(row, value, label = "") {
+  const cell = document.createElement("td")
+  if (label) cell.dataset.label = label
+  cell.textContent = value
+  row.append(cell)
+  return cell
+}
+
+function paintEntries() {
+  el("records").replaceChildren()
+  el("count").textContent = `(${entries.length}개)`
+  el("empty").hidden = !!entries.length
+  el("table").hidden = !entries.length
+  el("csv").disabled = !entries.length
+  for (const item of entries) {
+    const row = document.createElement("tr")
+    const title = addCell(row, item.product)
+    if (item.note) {
+      const badge = document.createElement("span")
+      badge.className = "badge"
+      badge.textContent = item.note
+      title.append(document.createElement("br"), badge)
+    }
+    addCell(row, item.purchase || "미입력", "구입일자")
+    const expiry = addCell(row, item.expiry || "확인 필요", "유통기한·소비기한")
+    if (item.expiry && item.kind) {
+      const kind = document.createElement("span")
+      kind.className = "muted"
+      kind.textContent = item.kind
+      expiry.append(document.createElement("br"), kind)
+    }
+    const actions = document.createElement("div")
+    actions.className = "row-actions"
+    for (const [name, label] of [["edit", "수정"], ["delete", "삭제"]]) {
+      const button = document.createElement("button")
+      button.type = "button"
+      button.className = "mini"
+      button.textContent = label
+      button.dataset.action = name
+      button.dataset.id = item.id
+      button.setAttribute("aria-label", `${item.product} ${label}`)
+      actions.append(button)
+    }
+    addCell(row, "").append(actions)
+    el("records").append(row)
+  }
+}
+
+function csvField(value) {
+  const text = String(value || "")
+  const escaped = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text
+  return '"' + escaped.replace(/"/g, '""') + '"'
+}
+
+el("take").onclick = () => el("camera").click()
+el("choose").onclick = () => el("picker").click()
+for (const name of ["camera", "picker"]) el(name).onchange = event => {
+  addPictures(event.target.files)
+  event.target.value = ""
+}
+el("drop").ondragover = event => event.preventDefault()
+el("drop").ondrop = event => { event.preventDefault(); addPictures(event.dataTransfer.files) }
+el("clear").onclick = clearPictures
+el("scan").onclick = scanPictures
+el("today").onclick = () => {
+  const now = new Date()
+  const pad = value => String(value).padStart(2, "0")
+  el("purchase").value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+el("cancel").onclick = resetEntry
+el("entry").onsubmit = event => {
+  event.preventDefault()
+  if (reading) return
+  const values = Object.fromEntries(fields.map(name => [name, el(name).value.trim()]))
+  if (!values.product) {
+    say("entry-status", "제품명을 입력해 주세요.", true)
+    el("product").focus()
+    return
+  }
+  if (values.expiry && values.note === "기한 확인 필요") values.note = ""
+  const item = { id: editing || (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`), ...values }
+  const next = editing ? entries.map(entry => entry.id === editing ? item : entry) : [item, ...entries]
+  if (!persist(next)) {
+    say("entry-status", "기록을 저장하지 못했어요.", true)
+    return
+  }
+  resetEntry()
+  clearPictures()
+  say("entry-status", `${item.product} 기록을 저장했어요.`)
+  say("records-status", "")
+}
+el("records").onclick = event => {
+  const button = event.target.closest("button[data-action]")
+  if (!button || reading) return
+  const item = entries.find(entry => entry.id === button.dataset.id)
+  if (!item) return
+  if (button.dataset.action === "delete") {
+    if (confirm(`‘${item.product}’ 기록을 삭제할까요?`) && persist(entries.filter(entry => entry.id !== item.id))) {
+      if (editing === item.id) resetEntry()
+      say("records-status", "기록을 삭제했어요.")
+    }
+    return
+  }
+  editing = item.id
+  for (const name of fields) el(name).value = item[name] || ""
+  el("save").textContent = "변경 저장"
+  el("cancel").hidden = false
+  say("entry-status", `${item.product} 기록을 수정하고 있어요.`)
+  el("product").focus()
+}
+el("csv").onclick = () => {
+  const rows = [["제품명", "구입일자", "유통기한·소비기한", "포장 표시", "확인 메모"],
+    ...entries.map(item => fields.map(name => item[name]))]
+  const blob = new Blob(["\uFEFF" + rows.map(row => row.map(csvField).join(",")).join("\r\n")], { type:"text/csv;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = "장보기-기록.csv"
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+loadEntries()
+paintEntries()
+</script>
+</body>
+</html>
